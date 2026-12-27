@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `rics.env.interpolation.replace_in_string()` accepts an optional `postprocess(value, variable)` callback to
+  transform each resolved value before insertion, for example to escape a path in a quoted configuration string.
+
 ## [6.2.2] - 2026-10-21
 
 ### Fixed

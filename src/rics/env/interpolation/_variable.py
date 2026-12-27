@@ -27,8 +27,13 @@ class Variable:
         return res[0]
 
     @classmethod
-    def parse_string(cls, s: str) -> list["Variable"]:  # noqa: PLR0912
+    def parse_string(cls, s: str) -> list["Variable"]:
         """Extract a list of ``Variable``-instances from a string `s`."""
+        return [var for _, var in cls._parse_matches(s)]
+
+    @classmethod
+    def _parse_matches(cls, s: str) -> list[tuple[int, "Variable"]]:  # noqa: PLR0912
+        """Keep the original offsets for substitutions that depend on the occurrence."""
         retval = []
         prev_is_dollar_sign: bool = False
         n_open: int = 0
@@ -51,9 +56,10 @@ class Variable:
             default.clear()
             full_match.clear()
             state = "search"
-            retval.append(var)
+            if var.name.isidentifier():
+                retval.append((start, var))
 
-        for c in s:
+        for index, c in enumerate(s):
             if state != "search":
                 full_match.append(c)
 
@@ -64,6 +70,7 @@ class Variable:
 
             if state == "search":
                 if prev_is_dollar_sign and c == "{":
+                    start = index - 1
                     full_match.append("${")
                     state = "name"
                     n_open = 1
@@ -82,7 +89,7 @@ class Variable:
 
             prev_is_dollar_sign = c == "$"
 
-        return [var for var in retval if var.name.isidentifier()]
+        return retval
 
     @property
     def is_required(self) -> bool:

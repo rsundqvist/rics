@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from ._variable import UnsetVariableError, Variable
 
 
@@ -6,6 +8,7 @@ def replace_in_string(
     *,
     allow_nested: bool = True,
     allow_blank: bool = False,
+    postprocess: Callable[[str, Variable], str] | None = None,
 ) -> str:
     """Interpolate environment variables in a string `s`.
 
@@ -18,6 +21,9 @@ def replace_in_string(
         allow_blank: If ``True``, allow variables to be set but empty.
         allow_nested: If ``True`` allow using another environment variable as the default value. This option will not
             verify whether the actual values are interpolation-strings.
+        postprocess: Optional callable to transform a value before insertion, for example to escape it for a quoted
+            string. Called once per occurrence with the stripped, validated value and the outer :class:`.Variable`
+            whose default, if used, has already been resolved. The returned text is inserted verbatim.
 
     Returns:
         A copy of `s`, after environment variable interpolation.
@@ -26,7 +32,9 @@ def replace_in_string(
         ValueError: If nested variables are discovered (only when ``allow_nested=False``).
         UnsetVariableError: If any required environment variables are unset or blank (only when ``allow_blank=False``).
     """
-    for var in Variable.parse_string(s):
+    parts: list[str] = []
+    offset = 0
+    for start, var in Variable._parse_matches(s):
         if not allow_nested and (var.default and Variable.parse_string(var.default)):
             raise ValueError(f"Nested variables forbidden since {allow_nested=}.")
 
@@ -36,5 +44,14 @@ def replace_in_string(
             msg = f"Empty values forbidden since {allow_blank=}."
             raise UnsetVariableError(var.name, msg)
 
-        s = s.replace(var.full_match, value)
+        if postprocess is None:
+            s = s.replace(var.full_match, value)
+        else:
+            # Copy from the original input so callback output is never interpolated again.
+            parts.extend((s[offset:start], postprocess(value, var)))
+            offset = start + len(var.full_match)
+
+    if parts:
+        parts.append(s[offset:])
+        return "".join(parts)
     return s
